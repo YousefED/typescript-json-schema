@@ -73,11 +73,11 @@ const compilerOptions: TJS.CompilerOptions = {
     strictNullChecks: true,
 };
 
-// optionally pass a base path
+// optionally pass a base path for relative root files and compiler options
 const basePath = "./my-dir";
 
 const program = TJS.getProgramFromFiles(
-  [resolve("my-file.ts")],
+  ["my-file.ts"],
   compilerOptions,
   basePath
 );

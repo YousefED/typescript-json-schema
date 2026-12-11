@@ -2,7 +2,7 @@ import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import { assert } from "chai";
 import { readFileSync } from "fs";
-import { resolve } from "path";
+import { basename, dirname, join, resolve } from "path";
 import * as TJS from "../typescript-json-schema";
 import { isRegExp } from "util/types";
 
@@ -542,6 +542,29 @@ describe("schema", () => {
         assertSchema("key-in-key-of-multi", "Main");
         assertSchema("key-in-key-of-multi-underscores", "Main");
     });
+});
+
+describe("getProgramFromFiles basePath", () => {
+    const fixturePath = BASE + "interface-multi/main.ts";
+    const expectedSource = resolve(fixturePath);
+    const absoluteBase = dirname(expectedSource);
+    const siblingBase = join("..", basename(process.cwd()), dirname(fixturePath));
+
+    for (const example of [
+        { name: "an absolute base", file: "main.ts", base: absoluteBase },
+        { name: "a relative base containing ..", file: "main.ts", base: siblingBase },
+        { name: "an already absolute file", file: expectedSource, base: absoluteBase },
+        { name: "the default base", file: fixturePath, base: undefined },
+    ]) {
+        it("should load the same root file with " + example.name, () => {
+            const program = TJS.getProgramFromFiles([example.file], { types: [] }, example.base);
+            const schema = TJS.generateSchema(program, "MyObject", { required: true });
+
+            assert.isObject(schema);
+            assert.deepEqual(schema?.required, ["subA", "subB"]);
+            assert.ok(program.getSourceFile(expectedSource));
+        });
+    }
 });
 
 describe("tsconfig.json", () => {

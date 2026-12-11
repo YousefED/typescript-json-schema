@@ -1697,7 +1697,10 @@ export function getProgramFromFiles(
             options[k] = compilerOptions[k];
         }
     }
-    return ts.createProgram(files, options);
+    const programBasePath = path.resolve(basePath);
+    const rootFiles =
+        programBasePath === process.cwd() ? files : files.map((file) => path.resolve(programBasePath, file));
+    return ts.createProgram(rootFiles, options);
 }
 
 function generateHashOfNode(node: ts.Node, relativePath: string): string {

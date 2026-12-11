@@ -503,6 +503,17 @@ describe("schema", () => {
 
         assertSchema("generate-all-types", "*");
 
+        it("should include wildcard types when include paths use backslashes", () => {
+            const filename = resolve(BASE + "generate-all-types/main.ts");
+            const program = TJS.getProgramFromFiles([filename]);
+            const reference = TJS.generateSchema(program, "*");
+            const onlyIncludeFiles = [filename.replace(/\//g, "\\")];
+            const actual = TJS.generateSchema(program, "*", {}, onlyIncludeFiles);
+
+            assert.hasAllKeys(reference?.definitions, ["MyInterface", "MyObject", "MyEnum"]);
+            assert.deepEqual(actual, reference);
+        });
+
         assertSchema("private-members", "MyObject", {
             excludePrivate: true,
         });

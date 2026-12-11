@@ -132,6 +132,9 @@ type SymbolRef = {
 
 `getUserSymbols` and `getMainFileSymbols` return an array of `string`.
 
+When calling `generateSchema(program, "*", settings, onlyIncludeFiles)`, file paths in
+`onlyIncludeFiles` can use forward slashes or Windows-style backslashes.
+
 ### Annotations
 
 The schema generator converts annotations to JSON schema properties.

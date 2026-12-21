@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["color", "count2"],
+  "properties": {
+    "color": { "$ref": "#/definitions/Color" },
+    "color2": { "$ref": "#/definitions/Color" },
+    "count": { "$ref": "#/definitions/Count", "minimum": 1 },
+    "count2": { "$ref": "#/definitions/Count" },
+    "short": { "$ref": "#/definitions/Color_1" }
+  },
+  "definitions": {
+    "Color": { "type": "string" },
+    "Color_1": { "type": "string", "maxLength": 8 },
+    "Count": { "type": "number" }
+  }
+}

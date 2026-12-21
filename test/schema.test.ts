@@ -258,6 +258,7 @@ describe("schema", () => {
         assertSchema("type-aliases", "MyObject", {
             aliasRef: true,
         });
+        assertSchema("type-aliases-optional", "MyObject", { aliasRef: true }, { strictNullChecks: true });
         assertSchema("type-aliases-fixed-size-array", "MyFixedSizeArray");
         assertSchema("type-aliases-multitype-array", "MyArray");
         assertSchema("type-aliases-local-namsepace", "MyObject", {

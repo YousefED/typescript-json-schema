@@ -56,6 +56,8 @@ Options:
    [boolean] [default: true]
 ```
 
+With `--aliasRefs`, required and optional properties of the same string, number, or boolean alias share a definition. For example, given `type Color = string`, both `color: Color` and `accent?: Color` reference `Color`. Use `--required` to list which properties must be present.
+
 ### Programmatic use
 
 ```ts

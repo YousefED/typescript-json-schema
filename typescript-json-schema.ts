@@ -543,7 +543,7 @@ export class JsonSchemaGenerator {
      * Whenever a type is assigned its name, its entry in this dictionary is set,
      * so that we don't give the same name to two separate types.
      */
-    private typeIdsByName: { [name: string]: number } = {};
+    private typeIdsByName: { [name: string]: number | ts.Symbol } = {};
 
     constructor(
         symbols: SymbolRef[],
@@ -1294,18 +1294,31 @@ export class JsonSchemaGenerator {
         );
     }
 
-    private makeTypeNameUnique(typ: ts.Type, baseName: string): string {
+    private makeTypeNameUnique(typ: ts.Type, baseName: string, alias?: ts.Symbol): string {
         const id = (typ as any).id as number;
+
+        // Optional properties add undefined under strictNullChecks. For primitive aliases,
+        // use the declaration as the key so different aliases of the same primitive stay distinct.
+        let key: number | ts.Symbol = id;
+        if (alias) {
+            const declared = this.tc.getDeclaredTypeOfSymbol(alias);
+            if (
+                declared.flags & (ts.TypeFlags.String | ts.TypeFlags.Number | ts.TypeFlags.Boolean) &&
+                (typ === declared || typ === this.tc.getNullableType(declared, ts.TypeFlags.Undefined))
+            ) {
+                key = alias;
+            }
+        }
 
         let name = baseName;
         // If a type with same name exists
         // Try appending "_1", "_2", etc.
-        for (let i = 1; this.typeIdsByName[name] !== undefined && this.typeIdsByName[name] !== id; ++i) {
+        for (let i = 1; this.typeIdsByName[name] !== undefined && this.typeIdsByName[name] !== key; ++i) {
             name = baseName + "_" + i;
         }
 
         this.typeNamesById[id] = name;
-        this.typeIdsByName[name] = id;
+        this.typeIdsByName[name] = key;
         return name;
     }
 
@@ -1403,7 +1416,7 @@ export class JsonSchemaGenerator {
                 const relativePath = path.relative(process.cwd(), sourceFile.fileName);
                 fullTypeName = `${typeName}.${generateHashOfNode(getCanonicalDeclaration(reffedType!), relativePath)}`;
             } else {
-                fullTypeName = this.makeTypeNameUnique(typ, typeName);
+                fullTypeName = this.makeTypeNameUnique(typ, typeName, this.args.aliasRef ? reffedType : undefined);
             }
         } else {
             // typ.symbol can be undefined

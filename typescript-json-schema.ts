@@ -1533,7 +1533,8 @@ export class JsonSchemaGenerator {
             // If the type was recursive (there is reffedDefinitions) - lets replace it to reference
             if (this.reffedDefinitions[fullTypeName]) {
                 const annotations = Object.entries(returnedDefinition).reduce<Record<string, unknown>>((acc, [key, value]) => {
-                    if (annotationKeywords[key as keyof typeof annotationKeywords] && typeof value !== undefined) {
+                    const isCustom = this.userValidationKeywords[key] && !(key in validationKeywords);
+                    if ((annotationKeywords[key as keyof typeof annotationKeywords] || isCustom) && value !== undefined) {
                         acc[key] = value;
                     }
                     return acc;

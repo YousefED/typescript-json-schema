@@ -16,6 +16,7 @@ interface MyObject {
     empty;
     /**
      * @title filled
+     * @label custom
      */
     filled: MySubObject;
     nonTitled: AnotherSubObject;

@@ -355,7 +355,7 @@ describe("schema", () => {
             validationKeywords: ["hide"],
         });
         assertSchema("annotation-id", "MyObject", {}, undefined, undefined);
-        assertSchema("annotation-title", "MyObject");
+        assertSchema("annotation-title", "MyObject", { validationKeywords: ["label"] });
         assertSchema("annotation-items", "MyObject");
 
         assertSchema("typeof-keyword", "MyObject", { typeOfKeyword: true });

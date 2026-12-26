@@ -28,6 +28,7 @@
     },
     "filled": {
       "$ref": "#/definitions/MySubObject",
+      "label": "custom",
       "title": "filled"
     },
     "nonTitled": {

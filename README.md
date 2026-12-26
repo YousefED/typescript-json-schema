@@ -135,6 +135,7 @@ type SymbolRef = {
 ### Annotations
 
 The schema generator converts annotations to JSON schema properties.
+Custom annotations listed in `--validationKeywords` are also preserved on properties that use `$ref`.
 
 For example
 

@@ -309,6 +309,32 @@ describe("schema", () => {
         assertSchema("type-aliases-tuple-with-names", "MyTuple");
         assertSchema("type-aliases-tuple-of-variable-length", "MyTuple");
         assertSchema("type-aliases-tuple-with-rest-element", "MyTuple");
+        it("references the alias of each tuple element with aliasRef", () => {
+            const file = resolve(BASE + "tuple-element-aliases/main.ts");
+            const schema = TJS.generateSchema(TJS.getProgramFromFiles([file]), "Pair", { aliasRef: true })!;
+            assert.deepEqual(schema.items, [{ $ref: "#/definitions/Word" }, { $ref: "#/definitions/Word" }]);
+            const validate = ajv.compile(schema);
+            assert.isTrue(validate(["one", "two"]));
+            assert.isFalse(validate(["one", "x"]));
+        });
+        it("keeps distinct alias constraints on tuple elements inside arrays", () => {
+            const file = resolve(BASE + "tuple-element-aliases/main.ts");
+            const schema = TJS.generateSchema(TJS.getProgramFromFiles([file]), "Rows")!;
+            const validate = ajv.compile(schema);
+            assert.isTrue(validate([["Paris", "FR", ""]]));
+            assert.isFalse(validate([["X", "FR", ""]]));
+            assert.isFalse(validate([["Paris", "fr", ""]]));
+        });
+        it("keeps array item aliases separate and validates an optional tuple with rest elements", () => {
+            const file = resolve(BASE + "tuple-element-aliases/main.ts");
+            const program = TJS.getProgramFromFiles([file], { strictNullChecks: true });
+            const schema = TJS.generateSchema(program, "Locations", { aliasRef: true })!;
+            const validate = ajv.compile(schema);
+            assert.isTrue(validate({ names: ["Paris"], codes: ["FR"], route: ["Paris", "DE", "DK"] }));
+            assert.isFalse(validate({ names: ["X"] }));
+            assert.isFalse(validate({ codes: ["fr"] }));
+            assert.isFalse(validate({ route: ["Paris", "DE", "dk"] }));
+        });
         assertRejection("type-alias-never", "MyNever", {}, {}, /Unsupported type: never/);
     });
 

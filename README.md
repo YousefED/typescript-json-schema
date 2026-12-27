@@ -173,6 +173,17 @@ will be translated to
 
 Note that we needed to use `@TJS-type` instead of just `@type` because of an [issue with the typescript compiler](https://github.com/Microsoft/TypeScript/issues/13498).
 
+To constrain individual tuple elements, annotate their type aliases:
+
+```ts
+/** @minLength 2 */
+type Word = string;
+type Pairs = [Word, Word][];
+```
+
+The generated schema checks the length of both strings in every pair. With `--aliasRefs`,
+both positions reference the same `Word` definition.
+
 You can also override the type of array items, either listing each field in its own annotation or one
 annotation with the full JSON of the spec (for special cases). This replaces the item types that would
 have been inferred from the TypeScript type of the array elements.

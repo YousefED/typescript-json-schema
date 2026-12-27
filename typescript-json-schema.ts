@@ -683,18 +683,22 @@ export class JsonSchemaGenerator {
         propertyType: ts.Type,
         reffedType: ts.Symbol,
         definition: Definition,
-        defaultNumberType = this.args.defaultNumberType,
+        typeNode?: ts.TypeNode,
         ignoreUndefined = false,
     ): Definition {
         const tupleType = resolveTupleType(propertyType);
 
         if (tupleType) {
             // tuple
-            const elemTypes: ts.NodeArray<ts.TypeNode> = (propertyType as any).typeArguments;
-            const targetTupleType = (propertyType as ts.TupleTypeReference).target;
+            const tuple = propertyType as ts.TupleTypeReference;
+            const elemTypes = this.tc.getTypeArguments(tuple);
+            const targetTupleType = tuple.target;
+            const elements = typeNode && ts.isTupleTypeNode(typeNode) ? typeNode.elements : undefined;
 
             const fixedTypes = elemTypes.map((elType, index) => {
-                const def = this.getTypeDefinition(elType as any);
+                // A variadic spread may expand to several slots, invalidating source indices.
+                const element = elements?.length === elemTypes.length ? elements[index] : undefined;
+                const def = this.getElementDefinition(elType, element);
                 const label = targetTupleType.labeledElementDeclarations?.[index]?.name?.getFullText().trim();
                 if (label) {
                     def.title = label;
@@ -727,7 +731,7 @@ export class JsonSchemaGenerator {
                 const isInteger =
                     definition.type === "integer" ||
                     reffedType?.getName() === "integer" ||
-                    defaultNumberType === "integer";
+                    this.args.defaultNumberType === "integer";
                 definition.type = isInteger ? "integer" : "number";
             } else if (flags & ts.TypeFlags.Boolean) {
                 definition.type = "boolean";
@@ -833,7 +837,7 @@ export class JsonSchemaGenerator {
                     } else {
                         definition.type = "array";
                         if (!definition.items) {
-                            definition.items = this.getTypeDefinition(arrayType);
+                            definition.items = this.getElementDefinition(arrayType, this.getArrayElementNode(typeNode));
                         }
                     }
                 } else {
@@ -849,19 +853,60 @@ export class JsonSchemaGenerator {
         return definition;
     }
 
-    private getReferencedTypeSymbol(prop: ts.Symbol): ts.Symbol | undefined {
-        const decl = prop.getDeclarations();
-        if (decl?.length) {
-            const type = <ts.TypeReferenceNode>(<any>decl[0]).type;
-            if (type && type.kind & ts.SyntaxKind.TypeReference && type.typeName) {
-                const symbol = this.tc.getSymbolAtLocation(type.typeName);
-                if (symbol && symbol.flags & ts.SymbolFlags.Alias) {
-                    return this.tc.getAliasedSymbol(symbol);
-                }
-                return symbol;
+    private getReferencedTypeSymbol(type?: ts.TypeNode): ts.Symbol | undefined {
+        if (type && ts.isTypeReferenceNode(type)) {
+            const symbol = this.tc.getSymbolAtLocation(type.typeName);
+            return symbol && symbol.flags & ts.SymbolFlags.Alias ? this.tc.getAliasedSymbol(symbol) : symbol;
+        }
+        return undefined;
+    }
+
+    private unwrapTypeNode(node?: ts.TypeNode): ts.TypeNode | undefined {
+        while (
+            node &&
+            (ts.isParenthesizedTypeNode(node) ||
+                (ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.ReadonlyKeyword))
+        ) {
+            node = node.type;
+        }
+        return node;
+    }
+
+    private getArrayElementNode(node?: ts.TypeNode): ts.TypeNode | undefined {
+        if (node && ts.isArrayTypeNode(node)) {
+            return node.elementType;
+        }
+        if (node && ts.isTypeReferenceNode(node)) {
+            const symbol = this.getReferencedTypeSymbol(node);
+            if (symbol && (symbol.name === "Array" || symbol.name === "ReadonlyArray") && this.isFromDefaultLib(symbol)) {
+                return node.typeArguments?.[0];
             }
         }
         return undefined;
+    }
+
+    private containsTypeAlias(node?: ts.TypeNode): boolean {
+        if (!node) {
+            return false;
+        }
+        const symbol = this.getReferencedTypeSymbol(node);
+        return (
+            !!(symbol && symbol.flags & ts.SymbolFlags.TypeAlias) ||
+            !!ts.forEachChild(node, (child) => ts.isTypeNode(child) && this.containsTypeAlias(child))
+        );
+    }
+
+    private getElementDefinition(type: ts.Type, node?: ts.TypeNode): Definition {
+        // A primitive alias is erased from the checked type. Recover it from this use site,
+        // since adjacent elements can have the same checked type and different constraints.
+        if (node && (ts.isNamedTupleMember(node) || ts.isOptionalTypeNode(node) || ts.isRestTypeNode(node))) {
+            const rest = ts.isRestTypeNode(node) || (ts.isNamedTupleMember(node) && node.dotDotDotToken);
+            node = rest ? this.getArrayElementNode(node.type) : node.type;
+        }
+        node = this.unwrapTypeNode(node);
+        const symbol = this.getReferencedTypeSymbol(node);
+        const alias = symbol && symbol.flags & ts.SymbolFlags.TypeAlias ? symbol : undefined;
+        return this.getTypeDefinition(type, undefined, node, undefined, alias);
     }
 
     private getDefinitionForProperty(prop: ts.Symbol, node: ts.Node): Definition | null {
@@ -871,9 +916,10 @@ export class JsonSchemaGenerator {
         const propertyName = prop.getName();
         const propertyType = this.tc.getTypeOfSymbolAtLocation(prop, node);
 
-        const reffedType = this.getReferencedTypeSymbol(prop);
+        const typeNode = (prop.getDeclarations()?.[0] as ts.HasType | undefined)?.type;
+        const reffedType = this.getReferencedTypeSymbol(typeNode);
 
-        const definition = this.getTypeDefinition(propertyType, undefined, undefined, prop, reffedType);
+        const definition = this.getTypeDefinition(propertyType, undefined, typeNode, prop, reffedType);
 
         if (this.args.titles) {
             definition.title = propertyName;
@@ -980,7 +1026,8 @@ export class JsonSchemaGenerator {
     private getUnionDefinition(
         unionType: ts.UnionType,
         unionModifier: keyof Definition,
-        definition: Definition
+        definition: Definition,
+        typeNode?: ts.TypeNode
     ): Definition {
         const enumValues: PrimitiveType[] = [];
         const simpleTypes: JSONSchema7TypeName[] = [];
@@ -1004,7 +1051,9 @@ export class JsonSchemaGenerator {
                 pushEnumValue(value);
             } else {
                 const symbol = valueType.aliasSymbol;
-                const def = this.getTypeDefinition(valueType, undefined, undefined, symbol, symbol, undefined, undefined, true);
+                // An optional property adds undefined to the type, but keeps its declared element aliases.
+                const source = typeNode && this.tc.getTypeFromTypeNode(typeNode) === valueType ? typeNode : undefined;
+                const def = this.getTypeDefinition(valueType, undefined, source, symbol, symbol, undefined, undefined, true);
                 if (def.type === "undefined" as any) {
                     continue;
                 }
@@ -1199,7 +1248,7 @@ export class JsonSchemaGenerator {
                         }
                     }
                     if (!def) {
-                        def = this.getTypeDefinition(typ, undefined, "anyOf");
+                        def = this.getTypeDefinition(typ);
                     }
                     if (isIndexedObject) {
                         definition.type = "object";
@@ -1314,7 +1363,7 @@ export class JsonSchemaGenerator {
     private getTypeDefinition(
         typ: ts.Type,
         asRef = this.args.ref,
-        unionModifier: keyof Definition = "anyOf",
+        typeNode?: ts.TypeNode,
         prop?: ts.Symbol,
         reffedType?: ts.Symbol,
         pairedSymbol?: ts.Symbol,
@@ -1378,8 +1427,17 @@ export class JsonSchemaGenerator {
             });
         }
 
-        // aliased types must be handled slightly different
-        const asTypeAliasRef = asRef && reffedType && (this.args.aliasRef || isStringEnum);
+        const declaration = (reffedType ?? pairedSymbol)?.declarations?.[0];
+        const aliasNode = declaration && ts.isTypeAliasDeclaration(declaration) ? declaration.type : undefined;
+        const source = this.unwrapTypeNode((typ as ts.TypeReference).node ?? aliasNode ?? typeNode);
+
+        // Array<City> and Array<Country> can share a checked type. Keep their item schemas
+        // with the enclosing declaration instead of sharing a single Array definition.
+        const hasAliasedItems =
+            asRef && reffedType && this.args.aliasRef && this.containsTypeAlias(this.getArrayElementNode(source));
+        const asTypeAliasRef =
+            asRef && reffedType && (this.args.aliasRef || isStringEnum) &&
+            (!hasAliasedItems || !!(reffedType.flags & ts.SymbolFlags.TypeAlias));
         if (!asTypeAliasRef) {
             if (
                 isRawType ||
@@ -1461,7 +1519,7 @@ export class JsonSchemaGenerator {
             if (asRef) {
                 // must be here to prevent recursivity problems
                 let reffedDefinition: Definition;
-                if (asTypeAliasRef && reffedType && typ.symbol !== reffedType && symbol) {
+                if (asTypeAliasRef && reffedType && typ.symbol !== reffedType && symbol && !hasAliasedItems) {
                     reffedDefinition = this.getTypeDefinition(typ, true, undefined, symbol, symbol);
                 } else {
                     reffedDefinition = definition;
@@ -1476,7 +1534,7 @@ export class JsonSchemaGenerator {
             if (definition.type === undefined) {
                 // if users override the type, do not try to infer it
                 if (typ.flags & ts.TypeFlags.Union && (node === null || node.kind !== ts.SyntaxKind.EnumDeclaration)) {
-                    this.getUnionDefinition(typ as ts.UnionType, unionModifier, definition);
+                    this.getUnionDefinition(typ as ts.UnionType, "anyOf", definition, typeNode);
                 } else if (typ.flags & ts.TypeFlags.Intersection) {
                     if (this.args.noExtraProps) {
                         // extend object instead of using allOf because allOf does not work well with additional properties. See #107
@@ -1507,7 +1565,7 @@ export class JsonSchemaGenerator {
                     if (pairedSymbol) {
                         this.parseCommentsIntoDefinition(pairedSymbol, definition, {});
                     }
-                    this.getDefinitionForRootType(typ, reffedType!, definition, undefined, ignoreUndefined);
+                    this.getDefinitionForRootType(typ, reffedType!, definition, source, ignoreUndefined);
                 } else if (
                     node &&
                     (node.kind === ts.SyntaxKind.EnumDeclaration || node.kind === ts.SyntaxKind.EnumMember)

@@ -288,6 +288,7 @@ describe("schema", () => {
         //     useRootRef: true
         // });
         assertSchema("type-literals", "MyObject");
+        assertSchema("type-literals-enum-keys", "MyObject");
         assertSchema("type-no-aliases-recursive-topref", "MyAlias", {
             aliasRef: false,
             topRef: true,

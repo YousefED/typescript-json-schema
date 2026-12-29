@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "button": {
+      "additionalProperties": false,
+      "properties": {
+        "primary": {
+          "type": "string"
+        },
+        "secondary": {
+          "type": "number"
+        }
+      },
+      "required": ["primary"],
+      "type": "object"
+    }
+  },
+  "required": ["button"],
+  "type": "object"
+}

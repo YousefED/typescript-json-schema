@@ -2012,6 +2012,23 @@ type MyObject = {
 ```
 
 
+## [type-literals-enum-keys](./test/programs/type-literals-enum-keys)
+
+```ts
+enum ButtonType {
+    PRIMARY = "primary",
+    SECONDARY = "secondary",
+}
+
+export interface MyObject {
+    button: {
+        [ButtonType.PRIMARY]: string;
+        [ButtonType.SECONDARY]?: number;
+    };
+}
+```
+
+
 ## [type-mapped-types](./test/programs/type-mapped-types)
 
 ```ts

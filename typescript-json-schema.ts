@@ -1517,6 +1517,8 @@ export class JsonSchemaGenerator {
                     symbol &&
                     symbol.flags & ts.SymbolFlags.TypeLiteral &&
                     symbol.members!.size === 0 &&
+                    // computed keys, like [MyEnum.A], are not listed in symbol.members
+                    this.tc.getPropertiesOfType(typ).length === 0 &&
                     !(node && node.kind === ts.SyntaxKind.MappedType)
                 ) {
                     // {} is TypeLiteral with no members. Need special case because it doesn't have declarations.
